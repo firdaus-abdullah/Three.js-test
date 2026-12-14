@@ -1,55 +1,386 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Canvas Animation on GitHub Pages</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Rotating Fridge with Openable Door</title>
   <style>
-    body { margin: 0; overflow: hidden; background: #0f172a; }
-    canvas { display: block; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      overflow: hidden;
+      background: radial-gradient(circle at top, #1e293b, #090d16);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #f8fafc;
+    }
+
+    canvas {
+      display: block;
+    }
+
+    .panel {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      background: rgba(15, 23, 42, 0.8);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 12px;
+      padding: 16px 18px;
+      width: 270px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .panel h1 {
+      font-size: 1rem;
+      margin-bottom: 6px;
+      color: #7dd3fc;
+    }
+
+    .panel p {
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+      margin-bottom: 14px;
+    }
+
+    .buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    button {
+      padding: 9px 12px;
+      border: none;
+      border-radius: 7px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.2s ease;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    .primary {
+      background: #0284c7;
+      color: #fff;
+    }
+
+    .primary:hover {
+      background: #0369a1;
+    }
+
+    .secondary {
+      background: #334155;
+      color: #f8fafc;
+    }
+
+    .secondary:hover {
+      background: #475569;
+    }
+
+    .slider-row {
+      margin-top: 12px;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }
+
+    .slider-row label {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
   </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
-  <canvas id="canvas"></canvas>
+  <div class="panel">
+    <h1>3D Fridge Viewer</h1>
+    <p>Drag to rotate view, scroll to zoom, or click the door / button to open it.</p>
+    <div class="buttons">
+      <button id="toggleDoorBtn" class="primary">Open Door</button>
+      <button id="autoRotateBtn" class="secondary">Auto-Rotate View: OFF</button>
+    </div>
+    <div class="slider-row">
+      <label for="doorSlider">
+        <span>Door Angle</span>
+        <span id="angleReadout">0°</span>
+      </label>
+      <input id="doorSlider" type="range" min="0" max="110" value="0" />
+    </div>
+  </div>
 
-  <script>
-    const canvas = document.getElementById("canvas");
-    const ctx = canvas.getContext("2d");
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-    let particles = [];
+    // Scene & Camera
+    const scene = new THREE.Scene();
 
-    window.addEventListener("mousemove", (e) => {
-      for (let i = 0; i < 4; i++) {
-        particles.push({
-          x: e.x,
-          y: e.y,
-          size: Math.random() * 6 + 2,
-          speedX: (Math.random() - 0.5) * 4,
-          speedY: (Math.random() - 0.5) * 4,
-          color: `hsl(${Math.random() * 360}, 80%, 60%)`
-        });
+    const camera = new THREE.PerspectiveCamera(
+      50,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      100
+    );
+    camera.position.set(2.4, 1.8, 3.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    // OrbitControls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 1.0, 0);
+
+    // Floor
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 18),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8, metalness: 0.1 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Lights
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    dirLight.position.set(4, 6, 5);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    scene.add(dirLight);
+
+    // Interior fridge light (turns on as door opens)
+    const fridgeLight = new THREE.PointLight(0xfffbeb, 0, 3.5);
+    fridgeLight.position.set(0, 1.55, 0.05);
+    scene.add(fridgeLight);
+
+    // Fridge Dimensions
+    const width = 1.1;
+    const height = 2.0;
+    const depth = 0.95;
+    const wall = 0.06;
+
+    const exteriorMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.3,
+      metalness: 0.45
+    });
+
+    const interiorMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.6,
+      metalness: 0.05
+    });
+
+    const shelfMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      transparent: true,
+      opacity: 0.65,
+      roughness: 0.15
+    });
+
+    const handleMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      roughness: 0.35,
+      metalness: 0.8
+    });
+
+    // Root Fridge Group
+    const fridge = new THREE.Group();
+    scene.add(fridge);
+
+    // Back panel
+    const back = new THREE.Mesh(new THREE.BoxGeometry(width, height, wall), exteriorMat);
+    back.position.set(0, height / 2, -depth / 2 + wall / 2);
+    back.castShadow = true;
+    back.receiveShadow = true;
+    fridge.add(back);
+
+    // Left & Right side walls
+    const sideGeo = new THREE.BoxGeometry(wall, height, depth);
+    const leftWall = new THREE.Mesh(sideGeo, exteriorMat);
+    leftWall.position.set(-width / 2 + wall / 2, height / 2, 0);
+    leftWall.castShadow = true;
+    leftWall.receiveShadow = true;
+    fridge.add(leftWall);
+
+    const rightWall = new THREE.Mesh(sideGeo, exteriorMat);
+    rightWall.position.set(width / 2 - wall / 2, height / 2, 0);
+    rightWall.castShadow = true;
+    rightWall.receiveShadow = true;
+    fridge.add(rightWall);
+
+    // Top & Bottom panels
+    const horizGeo = new THREE.BoxGeometry(width - wall * 2, wall, depth);
+    const topPanel = new THREE.Mesh(horizGeo, exteriorMat);
+    topPanel.position.set(0, height - wall / 2, 0);
+    topPanel.castShadow = true;
+    fridge.add(topPanel);
+
+    const bottomPanel = new THREE.Mesh(horizGeo, exteriorMat);
+    bottomPanel.position.set(0, wall / 2, 0);
+    bottomPanel.receiveShadow = true;
+    fridge.add(bottomPanel);
+
+    // Inner back liner
+    const liner = new THREE.Mesh(
+      new THREE.PlaneGeometry(width - wall * 2, height - wall * 2),
+      interiorMat
+    );
+    liner.position.set(0, height / 2, -depth / 2 + wall + 0.005);
+    fridge.add(liner);
+
+    // Interior Shelves
+    const shelfHeights = [0.55, 1.0, 1.45];
+    shelfHeights.forEach((y) => {
+      const shelf = new THREE.Mesh(
+        new THREE.BoxGeometry(width - wall * 2.1, 0.025, depth - wall * 2),
+        shelfMat
+      );
+      shelf.position.set(0, y, -0.02);
+      fridge.add(shelf);
+    });
+
+    // Crisp crisper drawer at bottom
+    const drawer = new THREE.Mesh(
+      new THREE.BoxGeometry(width - wall * 2.4, 0.24, depth * 0.65),
+      new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.55 })
+    );
+    drawer.position.set(0, 0.22, -0.04);
+    fridge.add(drawer);
+
+    // Hinged Door Pivot (placed along the left front edge so door swings outward to the right)
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(-width / 2 + wall / 2, height / 2, depth / 2);
+    fridge.add(doorPivot);
+
+    const doorThickness = 0.07;
+    const doorMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(width - wall, height - wall * 0.5, doorThickness),
+      exteriorMat
+    );
+    // Offset so hinge sits cleanly on the left edge
+    doorMesh.position.set((width - wall) / 2, 0, doorThickness / 2);
+    doorMesh.castShadow = true;
+    doorMesh.receiveShadow = true;
+    doorPivot.add(doorMesh);
+
+    // Door Handle (on the right side of the door)
+    const handleBar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.016, 0.45, 16),
+      handleMat
+    );
+    handleBar.position.set(width - wall - 0.14, 0.05, doorThickness + 0.06);
+    handleBar.castShadow = true;
+    doorPivot.add(handleBar);
+
+    // Interactive Controls
+    const toggleDoorBtn = document.getElementById('toggleDoorBtn');
+    const autoRotateBtn = document.getElementById('autoRotateBtn');
+    const doorSlider = document.getElementById('doorSlider');
+    const angleReadout = document.getElementById('angleReadout');
+
+    let targetAngleDeg = 0;
+    let currentAngleDeg = 0;
+
+    function syncUI(deg) {
+      const rounded = Math.round(deg);
+      angleReadout.textContent = `${rounded}°`;
+      doorSlider.value = rounded;
+      toggleDoorBtn.textContent = deg > 15 ? 'Close Door' : 'Open Door';
+    }
+
+    toggleDoorBtn.addEventListener('click', () => {
+      targetAngleDeg = targetAngleDeg > 15 ? 0 : 95;
+      syncUI(targetAngleDeg);
+    });
+
+    doorSlider.addEventListener('input', (e) => {
+      targetAngleDeg = Number(e.target.value);
+      currentAngleDeg = targetAngleDeg;
+      syncUI(targetAngleDeg);
+    });
+
+    autoRotateBtn.addEventListener('click', () => {
+      controls.autoRotate = !controls.autoRotate;
+      controls.autoRotateSpeed = 1.6;
+      autoRotateBtn.textContent = `Auto-Rotate View: ${controls.autoRotate ? 'ON' : 'OFF'}`;
+    });
+
+    // Click directly on the fridge door to open/close
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (moved > 5) return; // Ignore drags
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([doorMesh, handleBar]);
+      if (hits.length > 0) {
+        targetAngleDeg = targetAngleDeg > 15 ? 0 : 95;
+        syncUI(targetAngleDeg);
       }
     });
 
+    // Resize handling
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Animation loop
     function animate() {
-      ctx.fillStyle = "rgba(15, 23, 42, 0.2)";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      particles.forEach((p, index) => {
-        p.x += p.speedX;
-        p.y += p.speedY;
-        p.size *= 0.95;
-
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (p.size < 0.3) particles.splice(index, 1);
-      });
-
       requestAnimationFrame(animate);
+
+      currentAngleDeg += (targetAngleDeg - currentAngleDeg) * 0.1;
+      // Negative Y rotation swings the right-side handle outward toward +X/+Z
+      doorPivot.rotation.y = -THREE.MathUtils.degToRad(currentAngleDeg);
+
+      // Fade interior light in as door opens
+      const openFactor = THREE.MathUtils.clamp(currentAngleDeg / 60, 0, 1);
+      fridgeLight.intensity = openFactor * 2.2;
+
+      controls.update();
+      renderer.render(scene, camera);
     }
 
     animate();
